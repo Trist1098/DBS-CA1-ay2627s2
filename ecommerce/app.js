@@ -4,6 +4,8 @@ const path = require("path");
 
 const authRoutes = require("./routes/auth");
 const productRoutes = require("./routes/products");
+const reviewRoutes = require("./routes/reviews");
+const { databaseErrors } = require("./middleware/databaseErrors");
 
 const app = express();
 
@@ -14,6 +16,8 @@ app.use(express.static(path.join(__dirname, "public")));
 // API Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/product", productRoutes);
+app.use("/api/review", reviewRoutes);
+app.use("/api", databaseErrors);
 
 
 // Serve HTML pages
