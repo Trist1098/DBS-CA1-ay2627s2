@@ -6,6 +6,7 @@ const authRoutes = require("./routes/auth");
 const productRoutes = require("./routes/products");
 const reviewRoutes = require("./routes/reviews");
 const commentRoutes = require("./routes/comments");
+const adminRoutes = require("./routes/admin");
 const { databaseErrors } = require("./middleware/databaseErrors");
 
 const app = express();
@@ -19,6 +20,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/product", productRoutes);
 app.use("/api/review", reviewRoutes);
 app.use("/api/comment", commentRoutes);
+app.use("/api/admin", adminRoutes);
 app.use("/api", databaseErrors);
 
 
