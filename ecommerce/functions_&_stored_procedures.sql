@@ -1,3 +1,140 @@
+CREATE OR REPLACE FUNCTION public.create_comment(p_member_id integer, p_review_id integer, p_comment_text text, p_parent_comment_id integer DEFAULT NULL::integer)
+ RETURNS comment
+ LANGUAGE plpgsql
+AS $function$
+DECLARE
+    review_author_id integer;
+    parent_author_id integer;
+    created_comment public.comment;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.member WHERE id = p_member_id) THEN
+        RAISE EXCEPTION 'Member does not exist.' USING ERRCODE = '22023';
+    END IF;
+    IF p_comment_text IS NULL OR p_comment_text !~ '[^[:space:]]' THEN
+        RAISE EXCEPTION 'Comment text is required.' USING ERRCODE = '22023';
+    END IF;
+
+    SELECT member_id INTO review_author_id
+    FROM public.review
+    WHERE id = p_review_id
+    FOR KEY SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Review does not exist.' USING ERRCODE = 'P0002';
+    END IF;
+
+    IF p_parent_comment_id IS NULL THEN
+        IF review_author_id = p_member_id THEN
+            RAISE EXCEPTION 'You can reply to comments on your review, but cannot start a thread.'
+                USING ERRCODE = '42501';
+        END IF;
+    ELSE
+        -- Hold the parent against soft deletion until the reply is inserted.
+        SELECT member_id INTO parent_author_id
+        FROM public.comment
+        WHERE id = p_parent_comment_id AND review_id = p_review_id AND deleted_at IS NULL
+        FOR SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Choose an active comment on this review to reply to.'
+                USING ERRCODE = 'P0002';
+        END IF;
+        IF parent_author_id = p_member_id THEN
+            RAISE EXCEPTION 'You can only reply to a comment written by another member.'
+                USING ERRCODE = '42501';
+        END IF;
+    END IF;
+
+    INSERT INTO public.comment (review_id, member_id, parent_comment_id, comment_text)
+    VALUES (p_review_id, p_member_id, p_parent_comment_id, btrim(p_comment_text))
+    RETURNING * INTO created_comment;
+
+    RETURN created_comment;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.create_review(p_member_id integer, p_product_id integer, p_rating integer, p_review_text text)
+ RETURNS review
+ LANGUAGE plpgsql
+AS $function$
+DECLARE
+    created_review public.review;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.member WHERE id = p_member_id) THEN
+        RAISE EXCEPTION 'Member does not exist.' USING ERRCODE = '22023';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.product WHERE id = p_product_id) THEN
+        RAISE EXCEPTION 'Product does not exist.' USING ERRCODE = 'P0002';
+    END IF;
+    IF p_rating IS NULL OR p_rating NOT BETWEEN 1 AND 5 THEN
+        RAISE EXCEPTION 'Rating must be an integer from 1 to 5.' USING ERRCODE = '22023';
+    END IF;
+    IF p_review_text IS NULL OR p_review_text !~ '[^[:space:]]' THEN
+        RAISE EXCEPTION 'Review text is required.' USING ERRCODE = '22023';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.sale_order AS orders
+        JOIN public.sale_order_item AS items ON items.sale_order_id = orders.id
+        WHERE orders.member_id = p_member_id
+          AND orders.status = 'COMPLETED'
+          AND items.product_id = p_product_id
+    ) THEN
+        RAISE EXCEPTION 'You can only review a product from your completed orders.'
+            USING ERRCODE = '42501';
+    END IF;
+
+    INSERT INTO public.review (member_id, product_id, rating, review_text)
+    VALUES (p_member_id, p_product_id, p_rating, btrim(p_review_text))
+    ON CONFLICT ON CONSTRAINT review_member_product_key DO NOTHING
+    RETURNING * INTO created_review;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'You already reviewed this product. Edit your existing review.'
+            USING ERRCODE = '23505';
+    END IF;
+    RETURN created_review;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.delete_comment(p_member_id integer, p_comment_id integer)
+ RETURNS integer
+ LANGUAGE plpgsql
+AS $function$
+DECLARE
+    deleted_comment_id integer;
+BEGIN
+    UPDATE public.comment
+    SET comment_text = NULL,
+        deleted_at = clock_timestamp()
+    WHERE id = p_comment_id AND member_id = p_member_id AND deleted_at IS NULL
+    RETURNING id INTO deleted_comment_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No active comment was found for your account.'
+            USING ERRCODE = 'P0002';
+    END IF;
+    RETURN deleted_comment_id;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.delete_review(p_member_id integer, p_review_id integer)
+ RETURNS integer
+ LANGUAGE plpgsql
+AS $function$
+DECLARE
+    deleted_review_id integer;
+BEGIN
+    DELETE FROM public.review
+    WHERE id = p_review_id AND member_id = p_member_id
+    RETURNING id INTO deleted_review_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No matching review was found for your account.'
+            USING ERRCODE = 'P0002';
+    END IF;
+    RETURN deleted_review_id;
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.get_comments(p_review_id integer)
  RETURNS TABLE(id integer, parent_comment_id integer, member_id integer, member_username character varying, comment_text text, created_at timestamp with time zone, is_deleted boolean, depth integer)
  LANGUAGE plpgsql
@@ -135,5 +272,34 @@ BEGIN
             ), '[]'::jsonb)
         )
     );
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.update_review(p_member_id integer, p_review_id integer, p_rating integer, p_review_text text)
+ RETURNS review
+ LANGUAGE plpgsql
+AS $function$
+DECLARE
+    updated_review public.review;
+BEGIN
+    IF p_rating IS NULL OR p_rating NOT BETWEEN 1 AND 5 THEN
+        RAISE EXCEPTION 'Rating must be an integer from 1 to 5.' USING ERRCODE = '22023';
+    END IF;
+    IF p_review_text IS NULL OR p_review_text !~ '[^[:space:]]' THEN
+        RAISE EXCEPTION 'Review text is required.' USING ERRCODE = '22023';
+    END IF;
+
+    UPDATE public.review
+    SET rating = p_rating,
+        review_text = btrim(p_review_text),
+        updated_at = clock_timestamp()
+    WHERE id = p_review_id AND member_id = p_member_id
+    RETURNING * INTO updated_review;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No matching review was found for your account.'
+            USING ERRCODE = 'P0002';
+    END IF;
+    RETURN updated_review;
 END;
 $function$;

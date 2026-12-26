@@ -20,6 +20,8 @@ After restoring the original starter backup, open [shop-reviews-and-replies.sql]
 
 The schema enforces review uniqueness, rating and text constraints, same-review parent references, deleted placeholders, and cascade deletion of a review's comment tree.
 
+After creating the two tables, run the [combined functions export](ecommerce/functions_%26_stored_procedures.sql) to install all eight functions together. The individual routine and test scripts are listed below for reference and verification.
+
 ## Install and test the review routines
 
 1. After applying the schema, run [review_routines.sql](ecommerce/sql/review_routines.sql) in pgAdmin.

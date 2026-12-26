@@ -31,6 +31,7 @@ The historical results are in [Fresh_Restore_Verification.txt](Fresh_Restore_Ver
 | 20 Dec | Sales dashboard | Headless Chrome checks verified filtered totals, chart, CSV download, reset, invalid dates and empty results. |
 | 21 Dec | Concurrency | Four concurrency scenarios passed twice on a fresh restore. Test rows were cleaned up, and all three SQL suites passed afterwards. |
 | 22 Dec | Setup documentation | README commands and relative file links checked. A fresh source archive was successfully extracted and checked for excluded local credentials and dependencies. A fresh npm ci and startup check remain pending because the execution approval review timed out. |
+| 23 Dec | Final SQL export and fresh setup | All eight exported definitions matched the separate scripts and local database. The review, comment and sales SQL checks and concurrency checks passed against a fresh restore using the export. A fresh source extraction, npm ci and normal app startup passed, including both login roles, required pages, the 20-product listing and admin API totals. |
 
 ## Decisions to defend
 
