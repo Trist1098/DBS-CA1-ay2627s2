@@ -17,10 +17,35 @@ document.addEventListener("DOMContentLoaded", () => {
       document.querySelector(selector).hidden = true;
     }
     document.querySelector(".page-header h1").textContent = "Product discussion";
-    document.querySelector(".page-header p").textContent = "Read reviews and join the conversation";
+    document.querySelector(".page-header p").hidden = true;
     loadDiscussion(productId).catch(error => showError(error.message));
   }
 });
+
+// =============================================================
+// TODO: Implement this function to create a comment
+// This function should:
+// 1. Read the review ID and comment text from the form
+// 2. Send a POST request to /api/comment/create
+// 3. Display a success or error message
+// =============================================================
+function createComment(reviewId, commentText, parentCommentId = null) {
+  return shopRequest("/api/comment/create", {
+    method: "POST",
+    body: { reviewId, parentCommentId, commentText },
+  });
+}
+
+// =============================================================
+// TODO: Implement this function to delete a comment
+// This function should:
+// 1. Read the comment ID from the form
+// 2. Send a DELETE request to /api/comment/delete
+// 3. Display a success or error message
+// =============================================================
+function deleteComment(commentId) {
+  return shopRequest(`/api/comment/delete?id=${encodeURIComponent(commentId)}`, { method: "DELETE" });
+}
 
 async function loadProducts() {
   const token = localStorage.getItem("token");
@@ -57,9 +82,8 @@ function renderProducts(products) {
   }
 
   grid.innerHTML = products.map((p) => {
-    const stock = Number(p.stockQuantity);
-    const stockClass = stock === 0 ? "out" : stock < 20 ? "low" : "";
-    const stockLabel = stock === 0 ? "Out of Stock" : `${stock} in stock`;
+    const stockClass = p.stockQuantity === 0 ? "out" : p.stockQuantity < 20 ? "low" : "";
+    const stockLabel = p.stockQuantity === 0 ? "Out of Stock" : `${p.stockQuantity} in stock`;
     const escape = value => shopElement("span", value).innerHTML;
     return `
       <div class="product-card">
@@ -77,11 +101,16 @@ function renderProducts(products) {
           </div>
           <div class="review-actions">
             <a href="/product/retrieve/?id=${p.id}">Read reviews</a>
-            <a href="/review/create/?productId=${p.id}">Write a review</a>
+            <button type="button" class="btn-review">✍️ Write a Review</button>
           </div>
         </div>
       </div>`;
   }).join("");
+
+  grid.querySelectorAll(".btn-review").forEach((button, index) => {
+    const product = products[index];
+    button.addEventListener("click", () => goToReview(product.id, encodeURIComponent(product.name || "Product")));
+  });
 }
 
 function filterProducts() {
@@ -102,6 +131,12 @@ function filterProducts() {
   else if (sort === "name-asc") filtered.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
 
   renderProducts(filtered);
+}
+
+function goToReview(productId, productName) {
+  localStorage.setItem("selectedProductId", productId);
+  localStorage.setItem("selectedProductName", decodeURIComponent(productName));
+  window.location.href = "/review/create";
 }
 
 function logout() {

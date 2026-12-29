@@ -19,7 +19,8 @@ BEGIN
     IF NOT (report->'metrics' @> '{
         "item_row_count": 51, "order_count": 28, "customer_count": 13,
         "units": 82, "item_value": 2653.80, "completed_order_count": 23,
-        "completed_item_value": 2499.40, "avg_completed_order_value": 108.67
+        "completed_item_value": 2499.40, "avg_completed_order_value": 108.67,
+        "avg_order_value": 89.26
     }'::jsonb) THEN
         RAISE EXCEPTION 'All-status baseline mixed up matching and completed orders: %', report->'metrics';
     END IF;
@@ -39,6 +40,46 @@ BEGIN
         RAISE EXCEPTION 'Product groups were not sorted by value';
     END IF;
     RAISE NOTICE '1-10 January: four product groups across two distinct orders, 7 units, S$156.30';
+
+    report := public.get_sale_order_summary(
+        '2025-01-01', '2025-01-10', p_group_by => 'none', p_sort_by => 'total_amount'
+    );
+    IF report->'groups' IS DISTINCT FROM '[]'::jsonb
+        OR jsonb_array_length(report->'rows') <> 4
+        OR NOT (report->'rows'->0 @> '{
+            "customer_name": "janetaylor", "product_name": "HydroMax Kids 300ml",
+            "total_amount": 44.70, "status": "COMPLETED"
+        }'::jsonb) THEN
+        RAISE EXCEPTION 'The starter results table did not receive one row per sorted order item';
+    END IF;
+
+    report := public.get_sale_order_summary(
+        p_start_date => '2025-01-01', p_end_date => '2025-01-10',
+        p_group_by => 'none', p_sort_by => 'customer_name'
+    );
+    IF (report#>>'{rows,0,customer_name}') IS DISTINCT FROM 'janetaylor'
+        OR (report#>>'{rows,3,customer_name}') IS DISTINCT FROM 'johnsmith' THEN
+        RAISE EXCEPTION 'The starter customer-name sort did not order the detailed rows';
+    END IF;
+
+    report := public.get_sale_order_summary(
+        p_status => NULL, p_group_by => 'none', p_sort_by => 'status'
+    );
+    IF (report#>>'{rows,0,status}') IS DISTINCT FROM 'CANCELLED'
+        OR (report#>>'{rows,50,status}') IS DISTINCT FROM 'PACKING' THEN
+        RAISE EXCEPTION 'The starter status sort did not order the detailed rows';
+    END IF;
+
+    report := public.get_sale_order_summary(p_group_by => 'product', p_sort_by => 'order_count');
+    IF (report#>>'{rows,0,product_name}') IS DISTINCT FROM (report#>>'{groups,0,group_name}')
+        OR EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(report->'rows') WITH ORDINALITY AS rows(item, position)
+            GROUP BY item->>'product_name'
+            HAVING MAX(position) - MIN(position) + 1 <> COUNT(*)
+        ) THEN
+        RAISE EXCEPTION 'Grouping did not keep the detailed product rows together';
+    END IF;
 
     report := public.get_sale_order_summary(
         '2025-01-01', '2025-03-01', 'M', 'Classic Bottle', 'COMPLETED', 'product', 'order_count'
@@ -81,7 +122,8 @@ BEGIN
     END IF;
 
     report := public.get_sale_order_summary(p_start_date => '2099-01-01');
-    IF report->'groups' IS DISTINCT FROM '[]'::jsonb OR NOT (report->'metrics' @> '{
+    IF report->'groups' IS DISTINCT FROM '[]'::jsonb OR report->'rows' IS DISTINCT FROM '[]'::jsonb
+        OR NOT (report->'metrics' @> '{
         "item_row_count": 0, "order_count": 0, "customer_count": 0,
         "units": 0, "item_value": 0, "avg_completed_order_value": null
     }'::jsonb) THEN

@@ -12,7 +12,8 @@ const getAllProducts = async (req, res) => {
 };
 
 const getProductById = databaseAction(async (req, res) => {
-  const data = await productModel.getProductWithReviews(req.params.id);
+  const { id } = req.params;
+  const data = await productModel.getProductWithReviews(id);
   if (!data.product) {
     return res.status(404).json({ success: false, message: "Product not found." });
   }

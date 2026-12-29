@@ -9,6 +9,6 @@ exports.create = databaseAction(async (req, res) => {
 });
 
 exports.remove = databaseAction(async (req, res) => {
-  await comments.remove(req.user.id, req.params.id);
+  await comments.remove(req.user.id, req.params.id ?? req.query.id);
   res.json({ success: true });
 });

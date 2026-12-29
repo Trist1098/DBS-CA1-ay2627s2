@@ -21,3 +21,20 @@ function shopLink(text, href) {
   link.href = href;
   return link;
 }
+
+async function getOwnedReview(reviewId) {
+  const { reviews } = await shopRequest("/api/review");
+  const review = reviews.find(item => String(item.id) === reviewId);
+  if (!review) throw new Error("No matching review was found for your account.");
+  return review;
+}
+
+function reviewCard(review) {
+  const card = shopElement("article", undefined, "review-card");
+  card.append(
+    shopElement("h2", review.productName || "Product"),
+    shopElement("p", `${review.rating}/5 · Updated ${new Date(review.updatedAt).toLocaleString()}`),
+    shopElement("p", review.reviewText)
+  );
+  return card;
+}

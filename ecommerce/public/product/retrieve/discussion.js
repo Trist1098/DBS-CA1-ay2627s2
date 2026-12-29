@@ -45,7 +45,7 @@ function commentThread(review, viewerId, refresh) {
       button.addEventListener("click", async () => {
         button.disabled = true;
         try {
-          await shopRequest(`/api/comment/${comment.id}`, { method: "DELETE" });
+          await deleteComment(comment.id);
           await refresh();
         } catch (error) {
           status.textContent = error.message;
@@ -89,10 +89,7 @@ function commentForm(reviewId, parentCommentId, refresh) {
     event.preventDefault();
     submit.disabled = true;
     try {
-      await shopRequest("/api/comment", {
-        method: "POST",
-        body: { reviewId, parentCommentId, commentText: text.value },
-      });
+      await createComment(reviewId, text.value, parentCommentId);
       text.value = "";
       await refresh();
     } catch (error) {

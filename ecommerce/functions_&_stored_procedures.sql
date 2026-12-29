@@ -202,24 +202,32 @@ BEGIN
     IF p_status NOT IN ('COMPLETED', 'PACKING', 'CANCELLED') THEN
         RAISE EXCEPTION 'Choose Completed, Packing, Cancelled, or All Statuses.' USING ERRCODE = '22023';
     END IF;
-    IF p_group_by IS NULL OR p_group_by NOT IN ('member', 'product') THEN
-        RAISE EXCEPTION 'Group by member or product.' USING ERRCODE = '22023';
+    IF p_group_by IS NULL OR p_group_by NOT IN ('none', 'member', 'product') THEN
+        RAISE EXCEPTION 'Group by member or product, or leave grouping off.' USING ERRCODE = '22023';
     END IF;
-    IF p_sort_by IS NULL OR p_sort_by NOT IN ('order_date', 'total_amount', 'order_count', 'name') THEN
+    IF p_sort_by IS NULL OR p_sort_by NOT IN (
+        'order_date', 'total_amount', 'customer_name', 'status', 'order_count', 'name'
+    ) THEN
         RAISE EXCEPTION 'Choose a supported sort option.' USING ERRCODE = '22023';
     END IF;
 
     RETURN (
         WITH matching_items AS (
             SELECT
-                CASE p_group_by WHEN 'member' THEN m.id ELSE p.id END AS group_id,
+                CASE p_group_by WHEN 'member' THEN m.id WHEN 'product' THEN p.id END AS group_id,
                 CASE p_group_by WHEN 'member' THEN m.username
-                    ELSE COALESCE(p.name, 'Product #' || p.id) END AS group_name,
+                    WHEN 'product' THEN COALESCE(p.name, 'Product #' || p.id) END AS group_name,
                 m.id AS member_id,
+                m.username AS customer_name,
+                m.gender,
                 orders.id AS order_id,
                 orders.order_datetime,
                 orders.status,
+                items.id AS item_id,
                 items.quantity,
+                p.name AS product_name,
+                p.product_type,
+                p.unit_price,
                 items.quantity * p.unit_price AS item_value
             FROM public.member AS m
             JOIN public.sale_order AS orders ON orders.member_id = m.id
@@ -235,6 +243,9 @@ BEGIN
             SELECT
                 group_id,
                 group_name,
+                GROUPING(group_id) AS is_total,
+                MIN(lower(customer_name)) AS first_customer,
+                MIN(status) AS first_status,
                 COUNT(*) AS item_row_count,
                 COUNT(DISTINCT order_id) AS order_count,
                 COUNT(DISTINCT member_id) AS customer_count,
@@ -248,27 +259,60 @@ BEGIN
         ),
         with_average AS (
             SELECT summary.*,
+                   COALESCE(ROUND(completed_item_value / NULLIF(order_count, 0), 2), 0)
+                       AS avg_order_value,
                    ROUND(completed_item_value / NULLIF(completed_order_count, 0), 2)
                        AS avg_completed_order_value
             FROM summary
+        ),
+        ranked_groups AS (
+            SELECT with_average.*, ROW_NUMBER() OVER (ORDER BY
+                CASE WHEN p_sort_by = 'order_date' THEN latest_order_at END DESC,
+                CASE WHEN p_sort_by = 'total_amount' THEN item_value END DESC,
+                CASE WHEN p_sort_by = 'customer_name' THEN first_customer END,
+                CASE WHEN p_sort_by = 'status' THEN first_status END,
+                CASE WHEN p_sort_by = 'order_count' THEN order_count END DESC,
+                CASE WHEN p_sort_by = 'name' THEN lower(group_name) END,
+                group_id
+            ) AS position
+            FROM with_average
+            WHERE is_total = 0 AND p_group_by <> 'none'
         )
         SELECT jsonb_build_object(
             'group_by', p_group_by,
             'metrics', (
-                SELECT to_jsonb(totals) - ARRAY['group_id', 'group_name']
+                SELECT to_jsonb(totals) - ARRAY['group_id', 'group_name', 'is_total', 'first_customer', 'first_status']
                 FROM with_average AS totals
-                WHERE totals.group_id IS NULL
+                WHERE totals.is_total = 1
             ),
             'groups', COALESCE((
-                SELECT jsonb_agg(to_jsonb(g) ORDER BY
-                    CASE WHEN p_sort_by = 'order_date' THEN g.latest_order_at END DESC,
-                    CASE WHEN p_sort_by = 'total_amount' THEN g.item_value END DESC,
-                    CASE WHEN p_sort_by = 'order_count' THEN g.order_count END DESC,
-                    CASE WHEN p_sort_by = 'name' THEN lower(g.group_name) END,
-                    g.group_id
+                SELECT jsonb_agg(
+                    to_jsonb(g) - ARRAY['is_total', 'first_customer', 'first_status', 'position']
+                    ORDER BY g.position
                 )
-                FROM with_average AS g
-                WHERE g.group_id IS NOT NULL
+                FROM ranked_groups AS g
+            ), '[]'::jsonb),
+            'rows', COALESCE((
+                SELECT jsonb_agg(jsonb_build_object(
+                    'order_id', i.order_id,
+                    'order_datetime', i.order_datetime,
+                    'customer_name', i.customer_name,
+                    'gender', i.gender,
+                    'product_name', i.product_name,
+                    'product_type', i.product_type,
+                    'quantity', i.quantity,
+                    'unit_price', i.unit_price,
+                    'total_amount', i.item_value,
+                    'status', i.status
+                ) ORDER BY
+                    g.position,
+                    CASE WHEN p_sort_by = 'total_amount' THEN i.item_value END DESC,
+                    CASE WHEN p_sort_by = 'customer_name' THEN lower(i.customer_name) END,
+                    CASE WHEN p_sort_by = 'status' THEN i.status END,
+                    i.order_datetime DESC, i.order_id DESC, i.item_id
+                )
+                FROM matching_items AS i
+                LEFT JOIN ranked_groups AS g ON g.group_id = i.group_id
             ), '[]'::jsonb)
         )
     );
