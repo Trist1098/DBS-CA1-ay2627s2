@@ -1,44 +1,51 @@
 # ST0525 Database Systems CA1
 
-## Run from the submitted database backup
+## Set up the database
 
-For the final submission, create a fresh PostgreSQL database and restore the plain SQL file inside `TristanChowTianRui_Db.zip` using pgAdmin's Query Tool or `psql -v ON_ERROR_STOP=1 -d your_database -f TristanChowTianRui_Backup.sql`. The final backup includes the schema, all eight functions, and the supplied data. Set the matching credentials in `ecommerce/.env` using `.env.local.template`, then run `npm ci` and `npm start` from `ecommerce`.
+Use PostgreSQL 18 and Node.js with npm. The restore was verified with PostgreSQL 18.3 and Node.js 22.21.0. Create a fresh, empty database such as `ecommerce_ca1`, then choose the path for the backup you have.
 
-The steps below also support building the database from the original course backup.
+### Restore the final database ZIP
 
-## Run the starter locally
+Extract `TristanChowTianRui_Backup.sql` from `TristanChowTianRui_Db.zip`. Open a terminal in the extracted file's folder and run the following command with your local port, user, and database name.
 
-1. Install Node.js with npm and PostgreSQL 18. The December verification uses Node.js 22.21.0 and PostgreSQL 18.3.
-2. Create a new development database. In pgAdmin, choose **Restore** on that database and select the supplied `ecommerce_db_restore.sql` using the **Custom or tar** format. The course file is a custom-format backup.
-3. In the `ecommerce` directory, copy `.env.local.template` to `.env`. Set the database host, port, user, password, and name to match your local database. Set `JWT_SECRET` to a random secret. Use port 5432 for a default PostgreSQL installation or 55432 for the isolated CA1 instance.
-4. Install the schema and routines in the order below. Then run `npm ci` and `npm start` from `ecommerce`. Open `http://localhost:3000/` or use the port set in `.env`.
-5. Use the course fixture accounts `admin` and `johnsmith` to check sign-in as an administrator and customer. The course demo uses `Password1!`. The restored baseline contains 20 products.
+```powershell
+psql -X -v ON_ERROR_STOP=1 --single-transaction -h 127.0.0.1 -p 5432 -U postgres -d ecommerce_ca1 -f TristanChowTianRui_Backup.sql
+```
 
-## Add the review and comment tables
+On Windows, you can run `& "C:/Program Files/PostgreSQL/18/bin/psql.exe"` in place of `psql` if it is outside your PATH. The plain dump uses psql commands and includes all seven tables, eight functions, and course seed data. This restore completes the database setup. [PostgreSQL plain backup and restore](https://www.postgresql.org/docs/18/backup-dump.html)
 
-After restoring the original starter backup, open [shop-reviews-and-replies.sql](ecommerce/sql/shop-reviews-and-replies.sql) in the pgAdmin Query Tool for your development database and run it once. The script adds two tables and their indexes. See the [database design](docs/shop-data-design.md) for the full ERD and design decisions.
+### Build from the original course backup
 
-The schema enforces review uniqueness, rating and text constraints, same-review parent references, deleted placeholders, and cascade deletion of a review's comment tree.
+1. In pgAdmin, right-click the empty database and choose **Restore**. Select the supplied `ecommerce_db_restore.sql` with **Custom or tar** format. The archive restores the five starter tables and seed data.
+2. Open the **Query Tool** for that database. Run [shop-reviews-and-replies.sql](ecommerce/sql/shop-reviews-and-replies.sql) once to create the two project tables and their indexes.
+3. Run the [combined functions export](ecommerce/functions_%26_stored_procedures.sql) in the same database. It installs all eight functions. The [database design](docs/shop-data-design.md) explains the ERD and constraints.
 
-After creating the two tables, run the [combined functions export](ecommerce/functions_%26_stored_procedures.sql) to install all eight functions together. The individual routine and test scripts are listed below for reference and verification.
+## Start the app
 
-## Install and test the review routines
+From the `ecommerce` directory, copy `.env.local.template` to `.env`. Set the database host, port, user, password, and name to match the restore. Set `JWT_SECRET` to a random secret. Use port `5432` for a default PostgreSQL installation or `55432` for the isolated CA1 instance.
 
-1. After applying the schema, run [review_routines.sql](ecommerce/sql/review_routines.sql) in pgAdmin.
-2. On a development database restored from the starter, run [test_review_routines.sql](ecommerce/tests/test_review_routines.sql). Use the **Messages** tab to inspect the outcomes. The script rolls back its test rows.
+```powershell
+npm ci
+npm start
+```
+
+Open `http://localhost:3000/` or the port set in `.env`. Use the course fixture accounts `admin` and `johnsmith` to check both login roles. The course demo password is `Password1!`. The restored baseline contains 20 products.
+
+## Verify the review routines
+
+The [review routines](ecommerce/sql/review_routines.sql) are included in the combined export. Run [test_review_routines.sql](ecommerce/tests/test_review_routines.sql) in the Query Tool against a fresh development restore. Check the **Messages** tab. The script rolls back its test rows.
 
 The functions take a member ID for direct SQL testing. The app supplies that ID from its verified login. The ownership check is part of the same database statement that changes or deletes the review. A request targeting another member's review gets the same result as a missing review.
 
-## Install and test the comment routines
+## Verify the comment routines
 
-1. After installing the review routines, run [comment_routines.sql](ecommerce/sql/comment_routines.sql) in pgAdmin.
-2. On a development database restored from the starter, run [test_comment_routines.sql](ecommerce/tests/test_comment_routines.sql). Check the **Messages** tab for the results. The script rolls back its test rows.
+The [comment routines](ecommerce/sql/comment_routines.sql) are included in the combined export. Run [test_comment_routines.sql](ecommerce/tests/test_comment_routines.sql) against the same development restore. Check the **Messages** tab. The script rolls back its test rows.
 
 `get_comments` returns parents before their descendants, with a depth of 0 for root comments. The deleted row retains its ID and position. The result displays **Comment deleted** and omits the original author's details.
 
-## Install and test the sales summary
+## Verify the sales summary
 
-Run [sales_summary.sql](ecommerce/sql/sales_summary.sql) in pgAdmin, then run [test_sales_summary.sql](ecommerce/tests/test_sales_summary.sql) against the original seed data. The tests are read-only.
+The [sales summary](ecommerce/sql/sales_summary.sql) is included in the combined export. Run [test_sales_summary.sql](ecommerce/tests/test_sales_summary.sql) against the original seed data. The tests are read-only.
 
 ```sql
 SELECT jsonb_pretty(public.get_sale_order_summary(
@@ -48,7 +55,7 @@ SELECT jsonb_pretty(public.get_sale_order_summary(
 
 The SQL function defaults to completed orders across all dates, grouped by member and sorted by latest order. Explicit `NULL` for status includes all statuses. Dates are inclusive and can be combined with gender and product type. Group by `none`, `member`, or `product`. The dashboard's standard sorts are `order_date`, `total_amount`, `customer_name`, and `status`. Grouping also enables `order_count` and `name`.
 
-The response contains overall `metrics`, a sorted `groups` array, and the detailed order-item `rows` used by the dashboard table and CSV. The dashboard starts ungrouped with All Statuses and dates from six months ago to today. Group by Member or Product keeps that group's rows together. An order or customer counts once in the overall totals if they have at least one matching line. The dashboard uses the starter card calculation, dividing completed item value by all distinct matching orders. The SQL result also provides the completed-only average.
+The response contains overall `metrics`, a sorted `groups` array, and the detailed order-item `rows` used by the dashboard table and CSV. The dashboard starts ungrouped with All Statuses and dates from six months ago to today. Group by Member or Product keeps that group's rows together. An order or customer counts once in the overall totals if they have at least one matching line. The Avg Order Value card uses the SQL result for completed item value divided by distinct completed orders. If no completed orders match, the card displays S$0.00.
 
 ## Verify overlapping requests
 
@@ -61,5 +68,7 @@ On a development database with the supplied accounts and no existing John/produc
 - Sign in as `admin`. Filter **1–10 January 2025** and click **Search**. Expect four order-item rows across two distinct orders and SGD 156.30 total revenue. Try grouping by product to reorder the same rows. **Export CSV** downloads the displayed results.
 
 ## Verification
+
+The refreshed database ZIP was extracted and restored into a second empty database. It contained seven tables, eight functions, 20 products, and empty review and comment tables. All three SQL test files and the concurrency check passed. The app signed in as an admin and a customer, loaded the catalogue, and returned four rows across two orders for 1–10 January 2025. The freshly exported function definitions matched the committed combined export.
 
 See [verification notes](docs/verification/Review.md) for the earlier November checks and the December integration results.

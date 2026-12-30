@@ -60,7 +60,7 @@ async function loadSummary() {
   try {
     const { summary } = await shopRequest("/api/admin/sales-summary?" + params);
     renderTable(summary.rows);
-    updateStatCards(summary.rows);
+    updateStatCards(summary.metrics);
     msgEl.className = "message hidden";
   } catch (error) {
     showMessage(msgEl, error.message, "error");
@@ -136,18 +136,11 @@ function renderTable(rows) {
 //    and average order value 
 // 3. Display the values in the stat cards
 // =============================================================
-function updateStatCards(rows) {
-  const completedRows = rows.filter((r) => r.status === "COMPLETED");
-
-  const totalOrders = new Set(rows.map((r) => r.orderId || r.id)).size;
-  const totalRevenue = completedRows.reduce((sum, r) => sum + parseFloat(r.totalAmount || 0), 0);
-  const totalCustomers = new Set(rows.map((r) => r.customerName || r.username)).size;
-  const avgOrder = totalOrders > 0 ? totalRevenue / totalOrders : 0;
-
-  document.getElementById("statTotalOrders").textContent = totalOrders;
-  document.getElementById("statTotalRevenue").textContent = `S$${totalRevenue.toFixed(2)}`;
-  document.getElementById("statTotalCustomers").textContent = totalCustomers;
-  document.getElementById("statAvgOrder").textContent = `S$${avgOrder.toFixed(2)}`;
+function updateStatCards(metrics) {
+  document.getElementById("statTotalOrders").textContent = metrics.orderCount;
+  document.getElementById("statTotalRevenue").textContent = `S$${Number(metrics.completedItemValue).toFixed(2)}`;
+  document.getElementById("statTotalCustomers").textContent = metrics.customerCount;
+  document.getElementById("statAvgOrder").textContent = `S$${Number(metrics.avgCompletedOrderValue ?? 0).toFixed(2)}`;
 }
 
 function clearTable() {
@@ -226,7 +219,6 @@ function exportCSV() {
   document.body.append(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 function showMessage(el, msg, type) {
