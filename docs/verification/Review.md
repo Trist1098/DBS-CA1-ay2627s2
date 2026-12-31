@@ -41,8 +41,13 @@ The historical results are in [Fresh_Restore_Verification.txt](Fresh_Restore_Ver
 - Dashboard orders have at least one matching line. Orders 29, 30 and 31 have no items and therefore do not count in this metric.
 - Sales values use current product prices because the supplied schema has no order-line price snapshot.
 
-## Completion items
+## Current release checks
 
-The Lucidchart export, remaining application screenshots, and final PDF layout review remain pending. The sales dashboard screenshot was captured on 20 December. The academic integrity declaration must be obtained and completed accurately. Tutor access needs the tutor's GitHub username.
+| Area | Result |
+|---|---|
+| Database ZIP | A fresh restore contained seven tables, eight functions and 20 products. The five starter table definitions matched the original backup. |
+| SQL and concurrency | All three SQL suites and four concurrency cases passed against the restored backup. |
+| Application integration | Three fixture accounts signed in. Review CRUD, ownership, threaded replies, parent deletion, review cascade, dashboard filtering and invalid-date handling passed API checks. |
+| Dashboard authorization | The summary checks the current role of the member ID supplied by the authenticated API. Direct SQL calls with a customer, a missing ID or an unknown ID were rejected. A signed-in admin lost access after the role was removed. |
 
-Rehearse the practical interview using the setup and demonstration steps in the README.
+Use the setup and demonstration steps in the README for the practical interview.

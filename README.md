@@ -22,7 +22,15 @@ On Windows, you can run `& "C:/Program Files/PostgreSQL/18/bin/psql.exe"` in pla
 
 ## Start the app
 
-From the `ecommerce` directory, copy `.env.local.template` to `.env`. Set the database host, port, user, password, and name to match the restore. Set `JWT_SECRET` to a random secret. Use port `5432` for a default PostgreSQL installation or `55432` for the isolated CA1 instance.
+Open PowerShell in the extracted source folder. Create `.env` from the template if you are setting up the app for the first time.
+
+```powershell
+cd ecommerce
+if (-not (Test-Path .env)) { Copy-Item .env.local.template .env }
+notepad .env
+```
+
+Set the database host, port, user, password and name to match the database you restored. The template uses the PostgreSQL default port `5432`. Set a random local value for `JWT_SECRET`.
 
 ```powershell
 npm ci
@@ -47,8 +55,11 @@ The [comment routines](ecommerce/sql/comment_routines.sql) are included in the c
 
 The [sales summary](ecommerce/sql/sales_summary.sql) is included in the combined export. Run [test_sales_summary.sql](ecommerce/tests/test_sales_summary.sql) against the original seed data. The tests are read-only.
 
+The API passes the member ID from its verified login. The SQL function checks that member's current role before reading any sales data. On an existing CA1 development database, open [sales_summary.sql](ecommerce/sql/sales_summary.sql) in that database's pgAdmin Query Tool and execute the whole file before starting this version of the app. This replaces the old seven-argument function.
+
 ```sql
 SELECT jsonb_pretty(public.get_sale_order_summary(
+    (SELECT id FROM public.member WHERE username = 'admin'),
     '2025-01-01', '2025-03-01', 'M', 'Classic Bottle', 'COMPLETED', 'product', 'order_count'
 ));
 ```
@@ -65,10 +76,10 @@ On a development database with the supplied accounts and no existing John/produc
 
 - Sign in as `johnsmith`. From Products, write a review for **HydroMax Classic 500ml**, which appears in one of John's completed orders. Use **My reviews** to edit it. Keep this review for the next step.
 - Sign in as `janetaylor`. Open **Read reviews** on the same product and comment on John's review. Sign in as John to reply. Sign back in as Jane and delete her original comment. The reply should still appear under **Comment deleted**.
-- Sign in as `admin`. Filter **1–10 January 2025** and click **Search**. Expect four order-item rows across two distinct orders and SGD 156.30 total revenue. Try grouping by product to reorder the same rows. **Export CSV** downloads the displayed results.
+- Sign in as `admin`. Filter **1–10 January 2025** and click **Search**. Expect four order-item rows, two distinct orders, S$156.30 total revenue and S$78.15 average completed order value. Try grouping by product to reorder the same rows. **Export CSV** downloads the displayed results.
 
 ## Verification
 
-The refreshed database ZIP was extracted and restored into a second empty database. It contained seven tables, eight functions, 20 products, and empty review and comment tables. All three SQL test files and the concurrency check passed. The app signed in as an admin and a customer, loaded the catalogue, and returned four rows across two orders for 1–10 January 2025. The freshly exported function definitions matched the committed combined export.
+The refreshed database ZIP restored seven tables, eight functions, 20 products, and empty review and comment tables. The five starter tables matched the course backup. All three SQL test files and all four concurrency scenarios passed. The app checks exercised three fixture accounts, review ownership, reply deletion and cascade, admin access and the January dashboard totals. The SQL check also rejects a member whose admin role was removed after sign-in.
 
 See [verification notes](docs/verification/Review.md) for the earlier November checks and the December integration results.

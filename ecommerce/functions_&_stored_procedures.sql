@@ -187,12 +187,23 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.get_sale_order_summary(p_start_date date DEFAULT NULL::date, p_end_date date DEFAULT NULL::date, p_gender text DEFAULT NULL::text, p_product_type text DEFAULT NULL::text, p_status text DEFAULT 'COMPLETED'::text, p_group_by text DEFAULT 'member'::text, p_sort_by text DEFAULT 'order_date'::text)
+DROP FUNCTION IF EXISTS public.get_sale_order_summary(date, date, text, text, text, text, text);
+
+CREATE OR REPLACE FUNCTION public.get_sale_order_summary(p_actor_id integer, p_start_date date DEFAULT NULL::date, p_end_date date DEFAULT NULL::date, p_gender text DEFAULT NULL::text, p_product_type text DEFAULT NULL::text, p_status text DEFAULT 'COMPLETED'::text, p_group_by text DEFAULT 'member'::text, p_sort_by text DEFAULT 'order_date'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE
 AS $function$
 BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.member AS actor
+        JOIN public.member_role AS role ON role.id = actor.role
+        WHERE actor.id = p_actor_id AND role.name = 'ADMIN'
+    ) THEN
+        RAISE EXCEPTION 'Access denied. Admins only.' USING ERRCODE = '42501';
+    END IF;
+
     IF p_start_date > p_end_date THEN
         RAISE EXCEPTION 'Start date must be on or before end date.' USING ERRCODE = '22023';
     END IF;
