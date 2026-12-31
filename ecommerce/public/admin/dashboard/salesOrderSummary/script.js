@@ -15,16 +15,23 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("navUsername").textContent = username;
 
   // Set default date range: last 6 months to today
-  const today = new Date();
-  const sixMonthsAgo = new Date();
-  sixMonthsAgo.setMonth(today.getMonth() - 6);
-
-  document.getElementById("endDate").value = formatDate(today);
-  document.getElementById("startDate").value = formatDate(sixMonthsAgo);
+  setDefaultDates();
 });
 
+function setDefaultDates() {
+  const today = new Date();
+  const sixMonthsAgo = new Date(today.getFullYear(), today.getMonth() - 6, 1);
+  const lastDay = new Date(sixMonthsAgo.getFullYear(), sixMonthsAgo.getMonth() + 1, 0).getDate();
+  sixMonthsAgo.setDate(Math.min(today.getDate(), lastDay));
+
+  document.getElementById("startDate").value = formatDate(sixMonthsAgo);
+  document.getElementById("endDate").value = formatDate(today);
+}
+
 function formatDate(date) {
-  return date.toISOString().split("T")[0];
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 // =============================================================
@@ -165,12 +172,7 @@ function clearTable() {
 }
 
 function resetFilters() {
-  const today = new Date();
-  const sixMonthsAgo = new Date();
-  sixMonthsAgo.setMonth(today.getMonth() - 6);
-
-  document.getElementById("startDate").value = formatDate(sixMonthsAgo);
-  document.getElementById("endDate").value = formatDate(today);
+  setDefaultDates();
   document.getElementById("productCategory").value = "";
   document.getElementById("sortBy").value = "order_date";
   document.getElementById("genderFilter").value = "";
