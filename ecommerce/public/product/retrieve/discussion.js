@@ -31,12 +31,14 @@ function commentThread(review, viewerId, refresh) {
   const roots = shopElement("ul", undefined, "comment-list");
   const items = new Map();
   for (const comment of review.comments) {
-    const item = shopElement("li", undefined, "comment-card");
-    if (!comment.isDeleted) item.append(shopElement("strong", comment.memberUsername));
-    item.append(shopElement("p", comment.commentText));
+    const item = shopElement("li");
+    const card = shopElement("div", undefined, "comment-card");
+    item.append(card);
+    if (!comment.isDeleted) card.append(shopElement("strong", comment.memberUsername));
+    card.append(shopElement("p", comment.commentText));
 
     if (!comment.isDeleted && comment.memberId !== viewerId) {
-      item.append(commentForm(review.id, comment.id, refresh));
+      card.append(commentForm(review.id, comment.id, refresh));
     }
     if (!comment.isDeleted && comment.memberId === viewerId) {
       const button = shopElement("button", "Delete comment");
@@ -52,7 +54,7 @@ function commentThread(review, viewerId, refresh) {
           button.disabled = false;
         }
       });
-      item.append(button, status);
+      card.append(button, status);
     }
 
     items.set(comment.id, item);

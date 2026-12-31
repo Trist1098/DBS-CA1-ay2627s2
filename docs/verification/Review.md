@@ -51,3 +51,10 @@ The historical results are in [Fresh_Restore_Verification.txt](Fresh_Restore_Ver
 | Dashboard authorization | The summary checks the current role of the member ID supplied by the authenticated API. Direct SQL calls with a customer, a missing ID or an unknown ID were rejected. A signed-in admin lost access after the role was removed. |
 
 Use the setup and demonstration steps in the README for the practical interview.
+
+## Deep comment threads and dashboard labels
+
+- The [deep-thread SQL test](../../ecommerce/tests/test_comment_depth.sql) creates 1,000 comments with 97 roots. One chain is 40 levels long, with depth numbered 0–39. It verifies depth-first order, rejects deletion by another member, and checks that deleting the root leaves every reply in place and hides the deleted author's details. The test rolls back its fixture.
+- On a disposable PostgreSQL 18.3 restore, five runs of `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` around `get_comments` had a median execution time of about 146 ms. Five desktop Chromium runs took a median of 704 ms from navigation to rendering the deepest comment. These numbers describe the local 1,000-comment fixture.
+- In a 390 px mobile viewport, the deepest comment's text had about 260 px of usable width. Separating the comment card from its child list stops each parent's padding from narrowing every reply below it.
+- A clean `npm ci` and database restore passed all four SQL suites, all four concurrency scenarios, and the site walkthrough. Clicking each of the seven dashboard filter labels focused its control. The January dashboard case and CSV showed the same four order-item rows.
