@@ -18,7 +18,9 @@ On Windows, you can run `& "C:/Program Files/PostgreSQL/18/bin/psql.exe"` in pla
 
 1. In pgAdmin, right-click the empty database and choose **Restore**. Select the supplied `ecommerce_db_restore.sql` with **Custom or tar** format. The archive restores the five starter tables and seed data.
 2. Open the **Query Tool** for that database. Run [shop-reviews-and-replies.sql](ecommerce/sql/shop-reviews-and-replies.sql) once to create the two project tables and their indexes.
-3. Run the [combined functions export](ecommerce/functions_%26_stored_procedures.sql) in the same database. It installs all eight functions. The [database design](docs/shop-data-design.md) explains the ERD and constraints.
+3. In the same database, run [review_routines.sql](ecommerce/sql/review_routines.sql), [comment_routines.sql](ecommerce/sql/comment_routines.sql), and [sales_summary.sql](ecommerce/sql/sales_summary.sql). Together they install all eight functions. The [database design](docs/shop-data-design.md) explains the ERD and constraints.
+
+The [CA1 schema-only export](ecommerce/functions_%26_stored_procedures.sql) contains all seven tables, their constraints, and the eight functions. Restore that export into an empty database to inspect the schema. Use the final database ZIP for the seeded accounts, products, and orders.
 
 ## Start the app
 
@@ -41,19 +43,19 @@ Open `http://localhost:3000/` or the port set in `.env`. Use the course fixture 
 
 ## Verify the review routines
 
-The [review routines](ecommerce/sql/review_routines.sql) are included in the combined export. Run [test_review_routines.sql](ecommerce/tests/test_review_routines.sql) in the Query Tool against a fresh development restore. Check the **Messages** tab. The script rolls back its test rows.
+The [review routines](ecommerce/sql/review_routines.sql) are included in the schema-only export. Run [test_review_routines.sql](ecommerce/tests/test_review_routines.sql) in the Query Tool against a fresh development restore. Check the **Messages** tab. The script rolls back its test rows.
 
 The functions take a member ID for direct SQL testing. The app supplies that ID from its verified login. The ownership check is part of the same database statement that changes or deletes the review. A request targeting another member's review gets the same result as a missing review.
 
 ## Verify the comment routines
 
-The [comment routines](ecommerce/sql/comment_routines.sql) are included in the combined export. Run [test_comment_routines.sql](ecommerce/tests/test_comment_routines.sql) against the same development restore. Check the **Messages** tab. The script rolls back its test rows.
+The [comment routines](ecommerce/sql/comment_routines.sql) are included in the schema-only export. Run [test_comment_routines.sql](ecommerce/tests/test_comment_routines.sql) against the same development restore. Run [test_comment_depth.sql](ecommerce/tests/test_comment_depth.sql) to check 1,000 comments and a 40-level reply chain. Check the **Messages** tab. Both scripts roll back their test rows.
 
 `get_comments` returns parents before their descendants, with a depth of 0 for root comments. The deleted row retains its ID and position. The result displays **Comment deleted** and omits the original author's details.
 
 ## Verify the sales summary
 
-The [sales summary](ecommerce/sql/sales_summary.sql) is included in the combined export. Run [test_sales_summary.sql](ecommerce/tests/test_sales_summary.sql) against the original seed data. The tests are read-only.
+The [sales summary](ecommerce/sql/sales_summary.sql) is included in the schema-only export. Run [test_sales_summary.sql](ecommerce/tests/test_sales_summary.sql) against the original seed data. The tests are read-only.
 
 The API passes the member ID from its verified login. The SQL function checks that member's current role before reading any sales data. On an existing CA1 development database, open [sales_summary.sql](ecommerce/sql/sales_summary.sql) in that database's pgAdmin Query Tool and execute the whole file before starting this version of the app. This replaces the old seven-argument function.
 
@@ -80,6 +82,6 @@ On a development database with the supplied accounts and no existing John/produc
 
 ## Verification
 
-The refreshed database ZIP restored seven tables, eight functions, 20 products, and empty review and comment tables. The five starter tables matched the course backup. All three SQL test files and all four concurrency scenarios passed. The app checks exercised three fixture accounts, review ownership, reply deletion and cascade, admin access and the January dashboard totals. The SQL check also rejects a member whose admin role was removed after sign-in.
+The refreshed database ZIP restored seven tables, eight functions, 20 products, 31 orders, 51 order items, and empty review and comment tables. The five starter tables matched the course backup. All four SQL test files and all four concurrency scenarios passed. The app checks exercised three fixture accounts, review ownership, reply deletion and cascade, admin access and the January dashboard totals. The SQL check also rejects a member whose admin role was removed after sign-in.
 
 See [verification notes](docs/verification/Review.md) for the earlier November checks and the December integration results.
