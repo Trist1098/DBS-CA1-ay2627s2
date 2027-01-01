@@ -1,4 +1,4 @@
--- Read-only checks against the supplied ecommerce seed data.
+-- Checks against the supplied ecommerce seed data. The role check rolls back its change.
 DO $test$
 DECLARE
     admin_id integer := (SELECT id FROM public.member WHERE username = 'admin');
@@ -14,6 +14,16 @@ BEGIN
     IF to_regprocedure('public.get_sale_order_summary(date,date,text,text,text,text,text)') IS NOT NULL THEN
         RAISE EXCEPTION 'The old summary signature is still installed';
     END IF;
+    BEGIN
+        UPDATE public.member
+        SET role = (SELECT role FROM public.member WHERE id = customer_id)
+        WHERE id = admin_id;
+        PERFORM public.get_sale_order_summary(admin_id);
+        RAISE EXCEPTION 'The summary accepted a member whose admin role was removed';
+    EXCEPTION WHEN insufficient_privilege THEN
+        -- The exception rolls back the role change before the next check.
+        RAISE NOTICE 'Summary rejected the same account after its admin role was removed';
+    END;
     FOREACH denied_actor_id IN ARRAY ARRAY[customer_id, NULL, 0] LOOP
         BEGIN
             PERFORM public.get_sale_order_summary(denied_actor_id);
@@ -44,6 +54,14 @@ BEGIN
         RAISE EXCEPTION 'All-status baseline mixed up matching and completed orders: %', report->'metrics';
     END IF;
     RAISE NOTICE 'All statuses: 28 matching orders, 23 completed orders, completed average S$108.67';
+    IF (SELECT count(*) FROM public.sale_order) <> 31 OR (
+        SELECT array_agg(o.id ORDER BY o.id)
+        FROM public.sale_order AS o
+        WHERE NOT EXISTS (SELECT 1 FROM public.sale_order_item AS i WHERE i.sale_order_id = o.id)
+    ) IS DISTINCT FROM ARRAY[29, 30, 31] THEN
+        RAISE EXCEPTION 'Expected 31 stored orders, with no items on orders 29, 30 and 31';
+    END IF;
+    RAISE NOTICE '31 stored orders reconcile to 28 orders with items; orders 29, 30 and 31 have none';
 
     report := public.get_sale_order_summary(
         admin_id, '2025-01-01', '2025-01-10', p_status => NULL,

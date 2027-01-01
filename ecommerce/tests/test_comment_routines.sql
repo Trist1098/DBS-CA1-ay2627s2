@@ -116,7 +116,25 @@ BEGIN
     EXCEPTION WHEN no_data_found THEN
         RAISE NOTICE 'Repeated deletion rejected';
     END;
-    PERFORM public.create_comment(jane_id, review_id_to_test, 'Still active.', nested_id);
+    PERFORM public.delete_comment(mike_id, nested_id);
+    IF EXISTS (SELECT 1 FROM public.get_comments(review_id_to_test) WHERE id = nested_id) THEN
+        RAISE EXCEPTION 'A deleted reply without active descendants should be hidden';
+    END IF;
+
+    PERFORM public.delete_comment(john_id, reply_id);
+    IF (SELECT array_agg(id) FROM public.get_comments(review_id_to_test))
+        IS DISTINCT FROM ARRAY[sibling_root_id] THEN
+        RAISE EXCEPTION 'An entirely deleted thread should be hidden while other threads remain';
+    END IF;
+    PERFORM public.delete_comment(mike_id, sibling_root_id);
+    IF EXISTS (SELECT 1 FROM public.get_comments(review_id_to_test)) THEN
+        RAISE EXCEPTION 'A review with only deleted comments should have no visible thread';
+    END IF;
+    IF (SELECT count(*) FROM public.comment
+        WHERE review_id = review_id_to_test AND deleted_at IS NOT NULL) <> 4 THEN
+        RAISE EXCEPTION 'Thread hiding should preserve the soft-deleted database rows';
+    END IF;
+    RAISE NOTICE 'Deleted leaf and fully deleted thread hidden';
 
     PERFORM public.delete_review(john_id, review_id_to_test);
     IF EXISTS (SELECT 1 FROM public.comment WHERE review_id = review_id_to_test) THEN

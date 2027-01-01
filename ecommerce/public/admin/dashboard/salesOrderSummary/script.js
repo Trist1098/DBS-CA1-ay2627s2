@@ -126,11 +126,12 @@ function renderTable(rows) {
       order, date, row.customerName, gender, row.productName, category, row.quantity,
       `S$${Number(row.unitPrice).toFixed(2)}`, total, status,
     ];
-    for (const value of values) {
+    values.forEach((value, index) => {
       const cell = shopElement("td");
       cell.append(value ?? "–");
+      if (index === 1) cell.dataset.csvValue = row.orderDatetime;
       tr.append(cell);
-    }
+    });
     return tr;
   }));
 }
@@ -213,7 +214,7 @@ function exportCSV() {
   }
 
   const csv = Array.from(table.rows, row =>
-    Array.from(row.cells, cell => csvCell(cell.textContent.trim())).join(",")
+    Array.from(row.cells, cell => csvCell(cell.dataset.csvValue ?? cell.textContent.trim())).join(",")
   ).join("\r\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = shopLink("Download sales summary", url);

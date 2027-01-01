@@ -22,7 +22,7 @@ async function loadDiscussion(productId) {
       shopElement("small", `Updated ${new Date(review.updatedAt).toLocaleString()}`)
     );
     if (review.memberId !== viewerId) card.append(commentForm(review.id, null, refresh));
-    card.append(commentThread(review, viewerId, refresh));
+    if (review.comments.length) card.append(commentThread(review, viewerId, refresh));
     container.append(card);
   }
 }
@@ -41,7 +41,7 @@ function commentThread(review, viewerId, refresh) {
       card.append(commentForm(review.id, comment.id, refresh));
     }
     if (!comment.isDeleted && comment.memberId === viewerId) {
-      const button = shopElement("button", "Delete comment");
+      const button = shopElement("button", "Delete comment", "shop-danger");
       const status = shopElement("p");
       status.setAttribute("role", "status");
       button.addEventListener("click", async () => {
