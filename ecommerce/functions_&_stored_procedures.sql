@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict UD42j0yp1KYvDafAZZF6dJ9vBuvUR1K7EWycdHKUZR3z72js13UU08dNyP1Zi7o
+\restrict A2Tx1y0bvqGpBIynpuR3LBb9oUmd7sH0x3hLjVIytUKIvuv92c5lLXEyD9e4Qhk
 
 -- Dumped from database version 18.3
 -- Dumped by pg_dump version 18.3
@@ -219,17 +219,28 @@ BEGIN
     END IF;
 
     RETURN QUERY
-    WITH RECURSIVE thread AS (
-        SELECT c.id, ARRAY[c.id] AS path
+    WITH RECURSIVE visible_comments AS (
+        SELECT c.id, c.parent_comment_id
         FROM public.comment AS c
-        WHERE c.review_id = p_review_id AND c.parent_comment_id IS NULL
+        WHERE c.review_id = p_review_id AND c.deleted_at IS NULL
+
+        UNION
+
+        -- Keep a deleted parent only if it leads to a visible reply.
+        SELECT parent.id, parent.parent_comment_id
+        FROM visible_comments AS child
+        JOIN public.comment AS parent ON parent.id = child.parent_comment_id
+        WHERE parent.review_id = p_review_id AND parent.deleted_at IS NOT NULL
+    ), thread AS (
+        SELECT c.id, ARRAY[c.id] AS path
+        FROM visible_comments AS c
+        WHERE c.parent_comment_id IS NULL
 
         UNION ALL
 
         SELECT child.id, thread.path || child.id
         FROM thread
-        JOIN public.comment AS child ON child.parent_comment_id = thread.id
-        WHERE child.review_id = p_review_id
+        JOIN visible_comments AS child ON child.parent_comment_id = thread.id
     )
     SELECT c.id, c.parent_comment_id, m.id, m.username,
            CASE WHEN c.deleted_at IS NULL THEN c.comment_text ELSE 'Comment deleted' END,
@@ -848,4 +859,4 @@ ALTER TABLE ONLY public.review
 -- PostgreSQL database dump complete
 --
 
-\unrestrict UD42j0yp1KYvDafAZZF6dJ9vBuvUR1K7EWycdHKUZR3z72js13UU08dNyP1Zi7o
+\unrestrict A2Tx1y0bvqGpBIynpuR3LBb9oUmd7sH0x3hLjVIytUKIvuv92c5lLXEyD9e4Qhk
