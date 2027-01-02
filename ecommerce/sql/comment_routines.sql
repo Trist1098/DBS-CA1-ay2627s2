@@ -35,9 +35,27 @@ BEGIN
         -- Hold the parent against soft deletion until the reply is inserted.
         SELECT member_id INTO parent_author_id
         FROM public.comment
-        WHERE id = p_parent_comment_id AND review_id = p_review_id AND deleted_at IS NULL
+        WHERE id = p_parent_comment_id AND deleted_at IS NULL
         FOR SHARE;
         IF NOT FOUND THEN
+            RAISE EXCEPTION 'Choose an active comment on this review to reply to.'
+                USING ERRCODE = 'P0002';
+        END IF;
+        -- Only the root stores the review ID. Check the requested review against that root.
+        IF NOT EXISTS (
+            WITH RECURSIVE ancestors AS (
+                SELECT id, review_id, parent_comment_id
+                FROM public.comment
+                WHERE id = p_parent_comment_id
+
+                UNION
+
+                SELECT parent.id, parent.review_id, parent.parent_comment_id
+                FROM ancestors AS child
+                JOIN public.comment AS parent ON parent.id = child.parent_comment_id
+            )
+            SELECT 1 FROM ancestors WHERE review_id = p_review_id
+        ) THEN
             RAISE EXCEPTION 'Choose an active comment on this review to reply to.'
                 USING ERRCODE = 'P0002';
         END IF;
@@ -48,7 +66,10 @@ BEGIN
     END IF;
 
     INSERT INTO public.comment (review_id, member_id, parent_comment_id, comment_text)
-    VALUES (p_review_id, p_member_id, p_parent_comment_id, btrim(p_comment_text))
+    VALUES (
+        CASE WHEN p_parent_comment_id IS NULL THEN p_review_id END,
+        p_member_id, p_parent_comment_id, btrim(p_comment_text)
+    )
     RETURNING * INTO created_comment;
 
     RETURN created_comment;
@@ -78,10 +99,20 @@ BEGIN
     END IF;
 
     RETURN QUERY
-    WITH RECURSIVE visible_comments AS (
-        SELECT c.id, c.parent_comment_id
+    WITH RECURSIVE thread AS (
+        SELECT c.id, c.parent_comment_id, c.deleted_at, ARRAY[c.id] AS path
         FROM public.comment AS c
-        WHERE c.review_id = p_review_id AND c.deleted_at IS NULL
+        WHERE c.review_id = p_review_id
+
+        UNION ALL
+
+        SELECT child.id, child.parent_comment_id, child.deleted_at, thread.path || child.id
+        FROM thread
+        JOIN public.comment AS child ON child.parent_comment_id = thread.id
+    ), visible_comments AS (
+        SELECT thread.id, thread.parent_comment_id
+        FROM thread
+        WHERE thread.deleted_at IS NULL
 
         UNION
 
@@ -89,22 +120,13 @@ BEGIN
         SELECT parent.id, parent.parent_comment_id
         FROM visible_comments AS child
         JOIN public.comment AS parent ON parent.id = child.parent_comment_id
-        WHERE parent.review_id = p_review_id AND parent.deleted_at IS NOT NULL
-    ), thread AS (
-        SELECT c.id, ARRAY[c.id] AS path
-        FROM visible_comments AS c
-        WHERE c.parent_comment_id IS NULL
-
-        UNION ALL
-
-        SELECT child.id, thread.path || child.id
-        FROM thread
-        JOIN visible_comments AS child ON child.parent_comment_id = thread.id
+        WHERE parent.deleted_at IS NOT NULL
     )
     SELECT c.id, c.parent_comment_id, m.id, m.username,
            CASE WHEN c.deleted_at IS NULL THEN c.comment_text ELSE 'Comment deleted' END,
            c.created_at, c.deleted_at IS NOT NULL, cardinality(thread.path) - 1
     FROM thread
+    JOIN visible_comments AS visible ON visible.id = thread.id
     JOIN public.comment AS c ON c.id = thread.id
     LEFT JOIN public.member AS m ON m.id = c.member_id AND c.deleted_at IS NULL
     ORDER BY thread.path;

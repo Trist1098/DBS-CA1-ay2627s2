@@ -15,15 +15,13 @@ CREATE INDEX review_product_idx ON public.review (product_id);
 
 CREATE TABLE public.comment (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    review_id integer NOT NULL REFERENCES public.review(id) ON DELETE CASCADE,
+    review_id integer REFERENCES public.review(id) ON DELETE CASCADE,
     member_id integer NOT NULL REFERENCES public.member(id),
-    parent_comment_id integer,
+    parent_comment_id integer REFERENCES public.comment(id) ON DELETE CASCADE,
     comment_text text,
     created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted_at timestamptz,
-    CONSTRAINT comment_review_id_key UNIQUE (review_id, id),
-    CONSTRAINT comment_parent_same_review FOREIGN KEY (review_id, parent_comment_id)
-        REFERENCES public.comment (review_id, id),
+    CONSTRAINT comment_review_or_parent CHECK ((review_id IS NULL) <> (parent_comment_id IS NULL)),
     CONSTRAINT comment_parent_not_self CHECK (parent_comment_id <> id),
     CONSTRAINT comment_text_matches_state CHECK (
         (deleted_at IS NULL AND comment_text IS NOT NULL
@@ -32,4 +30,5 @@ CREATE TABLE public.comment (
     )
 );
 
-CREATE INDEX comment_review_parent_idx ON public.comment (review_id, parent_comment_id);
+CREATE INDEX comment_review_idx ON public.comment (review_id) WHERE review_id IS NOT NULL;
+CREATE INDEX comment_parent_idx ON public.comment (parent_comment_id) WHERE parent_comment_id IS NOT NULL;

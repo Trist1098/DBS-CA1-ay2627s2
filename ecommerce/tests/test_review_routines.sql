@@ -10,6 +10,7 @@ DECLARE
     fixture public.review;
     edited public.review;
     parent_id integer;
+    reply_id integer;
     rejected record;
 BEGIN
     SELECT id INTO STRICT john_id FROM public.member WHERE username = 'johnsmith';
@@ -85,14 +86,15 @@ BEGIN
     INSERT INTO public.comment (review_id, member_id, comment_text)
     VALUES (fixture.id, mike_id, 'Root fixture')
     RETURNING id INTO parent_id;
-    INSERT INTO public.comment (review_id, member_id, parent_comment_id, comment_text)
-    VALUES (fixture.id, john_id, parent_id, 'Reply fixture');
+    INSERT INTO public.comment (member_id, parent_comment_id, comment_text)
+    VALUES (john_id, parent_id, 'Reply fixture')
+    RETURNING id INTO reply_id;
 
     IF public.delete_review(john_id, fixture.id) <> fixture.id THEN
         RAISE EXCEPTION 'Delete did not return the removed review ID';
     END IF;
     IF EXISTS (SELECT 1 FROM public.get_reviews(john_id) WHERE id = fixture.id)
-        OR EXISTS (SELECT 1 FROM public.comment WHERE review_id = fixture.id) THEN
+        OR EXISTS (SELECT 1 FROM public.comment WHERE id IN (parent_id, reply_id)) THEN
         RAISE EXCEPTION 'The review or its comments survived deletion';
     END IF;
     RAISE NOTICE 'Passed owner-only listing, editing, deletion, and comment cascade';

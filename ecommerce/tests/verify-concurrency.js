@@ -94,7 +94,8 @@ async function verify() {
     await first.query("COMMIT");
     assert.equal(await afterReviewDeletion, "P0002");
     const remaining = await observer.query(
-      "SELECT count(*)::integer AS count FROM public.comment WHERE review_id = $1", [reviewId]
+      "SELECT count(*)::integer AS count FROM public.comment WHERE id = ANY($1::integer[])",
+      [[rootId, reply.rows[0].id, liveParent.rows[0].id]]
     );
     assert.equal(remaining.rows[0].count, 0);
     console.log("PASS review deletion rejected a concurrent comment and removed its whole tree.");

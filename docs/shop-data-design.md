@@ -19,16 +19,17 @@ A review's ID determines its author, product, rating, text, and timestamps. The 
 | Field | Rule |
 |---|---|
 | `id` | Generated primary key |
-| `review_id`, `member_id` | Required foreign keys to the review and the author |
-| `parent_comment_id` | Optional. The foreign key uses `(review_id, parent_comment_id)` to enforce that any parent belongs to the same review. A comment cannot parent itself. |
+| `member_id` | Required foreign key to the author |
+| `review_id` | Foreign key to the review for a top-level comment |
+| `parent_comment_id` | Foreign key to the parent for a reply. A comment cannot parent itself. |
 | `comment_text`, `deleted_at` | A visible comment has nonblank text and no deletion timestamp. A deleted comment has a deletion timestamp and its text is cleared. |
 | `created_at` | Required timestamp with time zone |
 
-A review has zero or more comments, and a comment belongs to exactly one review. Each comment has at most one parent and can have many replies. The comment ID determines the author, review, parent, text and timestamps. The unique pair `(review_id, id)` supports the parent foreign key. It is a superkey because the ID is already unique. Each reply is a row, so the design can store multiple replies and levels without repeating fields.
+A check constraint requires exactly one of `review_id` and `parent_comment_id`. A top-level comment points to its review. A reply points to its parent, and the parent chain leads to the review. This keeps replies in 3NF by removing the redundant review ID that could be derived from the parent.
 
-Deleting an individual comment clears its text. Replies keep their parent references. A deleted parent appears as **Comment deleted** with the author's name hidden only while an active reply depends on it. A fully deleted branch disappears from the discussion. The routines enforce ownership, disallow new replies directly to deleted placeholders, and leave a comment's parent fixed after creation. Members reply to comments written by other members. The review author may reply to someone else's comment on their review, while other members can also start threads there. Deleting an entire review physically deletes every comment under it through the review foreign key.
+`create_comment` walks from the selected parent up to the root and checks that the root belongs to the requested review. `get_comments` starts from the review's top-level comments and follows the links down. Indexes on both foreign keys support the lookups.
 
-The review and comment tables keep the facts for their own entity. Apart from the parent link, the comment table stores no attributes of the parent. In particular, its required review reference also identifies the review for root comments, whose parent is absent. The composite foreign key keeps that reference consistent with the parent link for replies.
+Deleting an individual comment clears its text. A deleted parent appears as **Comment deleted** while an active reply depends on it. A fully deleted branch disappears from the discussion. The routines check ownership, reject new replies directly to deleted comments, and keep a reply's parent fixed after creation. Members reply to comments written by other members. The review author may reply to someone else's comment on their review, while other members can also start threads there. Deleting an entire review cascades to its top-level comments and then down the parent links.
 
 ## Prepare the report diagram
 

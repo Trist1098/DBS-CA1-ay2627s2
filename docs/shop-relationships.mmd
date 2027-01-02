@@ -7,7 +7,7 @@ erDiagram
     member ||..o{ review : writes
     product ||..o{ review : receives
     member ||..o{ comment : writes
-    review ||..o{ comment : contains
+    review |o..o{ comment : contains_roots
     comment |o..o{ comment : parents
 
     member_role {
@@ -57,9 +57,9 @@ erDiagram
     }
     comment {
         integer id PK
-        integer review_id FK "cascade on review deletion"
+        integer review_id FK "top-level only"
         integer member_id FK
-        integer parent_comment_id FK "nullable, same review"
+        integer parent_comment_id FK "replies only"
         text comment_text "null after deletion"
         timestamptz created_at
         timestamptz deleted_at "null while visible"

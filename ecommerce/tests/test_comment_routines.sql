@@ -49,6 +49,30 @@ BEGIN
     SELECT id INTO STRICT sibling_root_id
     FROM public.create_comment(mike_id, review_id_to_test, 'Another root.');
 
+    IF NOT EXISTS (
+        SELECT 1 FROM public.comment
+        WHERE id = root_id AND review_id = review_id_to_test AND parent_comment_id IS NULL
+    ) OR (
+        SELECT count(*) FROM public.comment
+        WHERE id IN (reply_id, nested_id) AND review_id IS NULL AND parent_comment_id IS NOT NULL
+    ) <> 2 THEN
+        RAISE EXCEPTION 'Only root comments should store the review ID';
+    END IF;
+    BEGIN
+        INSERT INTO public.comment (member_id, review_id, parent_comment_id, comment_text)
+        VALUES (mike_id, review_id_to_test, root_id, 'Invalid redundant reference');
+        RAISE EXCEPTION 'A reply row stored both its parent and review ID';
+    EXCEPTION WHEN check_violation THEN
+        RAISE NOTICE 'A comment cannot store both a review and a parent';
+    END;
+    BEGIN
+        INSERT INTO public.comment (member_id, comment_text)
+        VALUES (mike_id, 'Invalid unattached comment');
+        RAISE EXCEPTION 'An unattached comment was accepted';
+    EXCEPTION WHEN check_violation THEN
+        RAISE NOTICE 'A comment must store either a review or a parent';
+    END;
+
     IF (
         SELECT array_agg(id ORDER BY ordinality)
         FROM public.get_comments(mike_id, review_id_to_test) WITH ORDINALITY
@@ -71,6 +95,7 @@ BEGIN
             ('Author starting a thread', john_id, review_id_to_test, 'Root', NULL, '42501'),
             ('Replying to own comment', jane_id, review_id_to_test, 'Reply', root_id, '42501'),
             ('Cross-review parent', mike_id, other_review_id, 'Reply', root_id, 'P0002'),
+            ('Cross-review nested parent', mike_id, other_review_id, 'Reply', reply_id, 'P0002'),
             ('Missing parent', jane_id, review_id_to_test, 'Reply', -1, 'P0002'),
             ('Missing review', jane_id, -1, 'Root', NULL, 'P0002'),
             ('Missing member', -1, review_id_to_test, 'Root', NULL, '22023'),
@@ -145,13 +170,13 @@ BEGIN
         RAISE EXCEPTION 'A review with only deleted comments should have no visible thread';
     END IF;
     IF (SELECT count(*) FROM public.comment
-        WHERE review_id = review_id_to_test AND deleted_at IS NOT NULL) <> 4 THEN
+        WHERE id IN (root_id, reply_id, nested_id, sibling_root_id) AND deleted_at IS NOT NULL) <> 4 THEN
         RAISE EXCEPTION 'Thread hiding should preserve the soft-deleted database rows';
     END IF;
     RAISE NOTICE 'Deleted leaf and fully deleted thread hidden';
 
     PERFORM public.delete_review(john_id, review_id_to_test);
-    IF EXISTS (SELECT 1 FROM public.comment WHERE review_id = review_id_to_test) THEN
+    IF EXISTS (SELECT 1 FROM public.comment WHERE id IN (root_id, reply_id, nested_id, sibling_root_id)) THEN
         RAISE EXCEPTION 'Comments survived deletion of the whole review';
     END IF;
     RAISE NOTICE 'Passed depth-first retrieval, placeholder redaction, surviving replies, and review cascade';
