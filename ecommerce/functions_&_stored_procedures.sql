@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict r3bhKWQyExxGvbt1WjE64tToB8bb6e9JhwZU6Sz7gbhlTGh7OFUGhhbXwrPRVNc
+\restrict GdsUOucgJCyLa6aj7r16sjJS5uwCJ8W4BOt3QcQvaga9ZIqb0iYRTFRDYDkDgFK
 
 -- Dumped from database version 18.3
 -- Dumped by pg_dump version 18.3
@@ -207,13 +207,17 @@ $$;
 
 
 --
--- Name: get_comments(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: get_comments(integer, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.get_comments(p_review_id integer) RETURNS TABLE(id integer, parent_comment_id integer, member_id integer, member_username character varying, comment_text text, created_at timestamp with time zone, is_deleted boolean, depth integer)
+CREATE FUNCTION public.get_comments(p_member_id integer, p_review_id integer) RETURNS TABLE(id integer, parent_comment_id integer, member_id integer, member_username character varying, comment_text text, created_at timestamp with time zone, is_deleted boolean, depth integer)
     LANGUAGE plpgsql STABLE
     AS $$
 BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.member AS m WHERE m.id = p_member_id) THEN
+        RAISE EXCEPTION 'Member does not exist.' USING ERRCODE = '22023';
+    END IF;
+
     IF NOT EXISTS (SELECT 1 FROM public.review AS r WHERE r.id = p_review_id) THEN
         RAISE EXCEPTION 'Review does not exist.' USING ERRCODE = 'P0002';
     END IF;
@@ -859,4 +863,4 @@ ALTER TABLE ONLY public.review
 -- PostgreSQL database dump complete
 --
 
-\unrestrict r3bhKWQyExxGvbt1WjE64tToB8bb6e9JhwZU6Sz7gbhlTGh7OFUGhhbXwrPRVNc
+\unrestrict GdsUOucgJCyLa6aj7r16sjJS5uwCJ8W4BOt3QcQvaga9ZIqb0iYRTFRDYDkDgFK
