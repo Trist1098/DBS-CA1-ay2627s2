@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict GdsUOucgJCyLa6aj7r16sjJS5uwCJ8W4BOt3QcQvaga9ZIqb0iYRTFRDYDkDgFK
+\restrict zFo3S04eoedblWO9JZc1vfhRPlG8ekx3zL2Sh4CusdIb87Sda5HtSZt0CNTfq0P
 
 -- Dumped from database version 18.3
 -- Dumped by pg_dump version 18.3
@@ -25,13 +25,14 @@ SET row_security = off;
 
 CREATE TABLE public.comment (
     id integer NOT NULL,
-    review_id integer NOT NULL,
+    review_id integer,
     member_id integer NOT NULL,
     parent_comment_id integer,
     comment_text text,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     deleted_at timestamp with time zone,
     CONSTRAINT comment_parent_not_self CHECK ((parent_comment_id <> id)),
+    CONSTRAINT comment_review_or_parent CHECK (((review_id IS NULL) <> (parent_comment_id IS NULL))),
     CONSTRAINT comment_text_matches_state CHECK ((((deleted_at IS NULL) AND (comment_text IS NOT NULL) AND (comment_text ~ '[^[:space:]]'::text)) OR ((deleted_at IS NOT NULL) AND (comment_text IS NULL))))
 );
 
@@ -72,9 +73,27 @@ BEGIN
         -- Hold the parent against soft deletion until the reply is inserted.
         SELECT member_id INTO parent_author_id
         FROM public.comment
-        WHERE id = p_parent_comment_id AND review_id = p_review_id AND deleted_at IS NULL
+        WHERE id = p_parent_comment_id AND deleted_at IS NULL
         FOR SHARE;
         IF NOT FOUND THEN
+            RAISE EXCEPTION 'Choose an active comment on this review to reply to.'
+                USING ERRCODE = 'P0002';
+        END IF;
+        -- Only the root stores the review ID. Check the requested review against that root.
+        IF NOT EXISTS (
+            WITH RECURSIVE ancestors AS (
+                SELECT id, review_id, parent_comment_id
+                FROM public.comment
+                WHERE id = p_parent_comment_id
+
+                UNION
+
+                SELECT parent.id, parent.review_id, parent.parent_comment_id
+                FROM ancestors AS child
+                JOIN public.comment AS parent ON parent.id = child.parent_comment_id
+            )
+            SELECT 1 FROM ancestors WHERE review_id = p_review_id
+        ) THEN
             RAISE EXCEPTION 'Choose an active comment on this review to reply to.'
                 USING ERRCODE = 'P0002';
         END IF;
@@ -85,7 +104,10 @@ BEGIN
     END IF;
 
     INSERT INTO public.comment (review_id, member_id, parent_comment_id, comment_text)
-    VALUES (p_review_id, p_member_id, p_parent_comment_id, btrim(p_comment_text))
+    VALUES (
+        CASE WHEN p_parent_comment_id IS NULL THEN p_review_id END,
+        p_member_id, p_parent_comment_id, btrim(p_comment_text)
+    )
     RETURNING * INTO created_comment;
 
     RETURN created_comment;
@@ -223,10 +245,20 @@ BEGIN
     END IF;
 
     RETURN QUERY
-    WITH RECURSIVE visible_comments AS (
-        SELECT c.id, c.parent_comment_id
+    WITH RECURSIVE thread AS (
+        SELECT c.id, c.parent_comment_id, c.deleted_at, ARRAY[c.id] AS path
         FROM public.comment AS c
-        WHERE c.review_id = p_review_id AND c.deleted_at IS NULL
+        WHERE c.review_id = p_review_id
+
+        UNION ALL
+
+        SELECT child.id, child.parent_comment_id, child.deleted_at, thread.path || child.id
+        FROM thread
+        JOIN public.comment AS child ON child.parent_comment_id = thread.id
+    ), visible_comments AS (
+        SELECT thread.id, thread.parent_comment_id
+        FROM thread
+        WHERE thread.deleted_at IS NULL
 
         UNION
 
@@ -234,22 +266,13 @@ BEGIN
         SELECT parent.id, parent.parent_comment_id
         FROM visible_comments AS child
         JOIN public.comment AS parent ON parent.id = child.parent_comment_id
-        WHERE parent.review_id = p_review_id AND parent.deleted_at IS NOT NULL
-    ), thread AS (
-        SELECT c.id, ARRAY[c.id] AS path
-        FROM visible_comments AS c
-        WHERE c.parent_comment_id IS NULL
-
-        UNION ALL
-
-        SELECT child.id, thread.path || child.id
-        FROM thread
-        JOIN visible_comments AS child ON child.parent_comment_id = thread.id
+        WHERE parent.deleted_at IS NOT NULL
     )
     SELECT c.id, c.parent_comment_id, m.id, m.username,
            CASE WHEN c.deleted_at IS NULL THEN c.comment_text ELSE 'Comment deleted' END,
            c.created_at, c.deleted_at IS NOT NULL, cardinality(thread.path) - 1
     FROM thread
+    JOIN visible_comments AS visible ON visible.id = thread.id
     JOIN public.comment AS c ON c.id = thread.id
     LEFT JOIN public.member AS m ON m.id = c.member_id AND c.deleted_at IS NULL
     ORDER BY thread.path;
@@ -694,14 +717,6 @@ ALTER TABLE ONLY public.comment
 
 
 --
--- Name: comment comment_review_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.comment
-    ADD CONSTRAINT comment_review_id_key UNIQUE (review_id, id);
-
-
---
 -- Name: member member_email_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -774,10 +789,17 @@ ALTER TABLE ONLY public.sale_order
 
 
 --
--- Name: comment_review_parent_idx; Type: INDEX; Schema: public; Owner: -
+-- Name: comment_parent_idx; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX comment_review_parent_idx ON public.comment USING btree (review_id, parent_comment_id);
+CREATE INDEX comment_parent_idx ON public.comment USING btree (parent_comment_id) WHERE (parent_comment_id IS NOT NULL);
+
+
+--
+-- Name: comment_review_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX comment_review_idx ON public.comment USING btree (review_id) WHERE (review_id IS NOT NULL);
 
 
 --
@@ -796,11 +818,11 @@ ALTER TABLE ONLY public.comment
 
 
 --
--- Name: comment comment_parent_same_review; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: comment comment_parent_comment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.comment
-    ADD CONSTRAINT comment_parent_same_review FOREIGN KEY (review_id, parent_comment_id) REFERENCES public.comment(review_id, id);
+    ADD CONSTRAINT comment_parent_comment_id_fkey FOREIGN KEY (parent_comment_id) REFERENCES public.comment(id) ON DELETE CASCADE;
 
 
 --
@@ -863,4 +885,4 @@ ALTER TABLE ONLY public.review
 -- PostgreSQL database dump complete
 --
 
-\unrestrict GdsUOucgJCyLa6aj7r16sjJS5uwCJ8W4BOt3QcQvaga9ZIqb0iYRTFRDYDkDgFK
+\unrestrict zFo3S04eoedblWO9JZc1vfhRPlG8ekx3zL2Sh4CusdIb87Sda5HtSZt0CNTfq0P
