@@ -12,6 +12,7 @@ DECLARE
     reply_id integer;
     nested_id integer;
     sibling_root_id integer;
+    rejected_viewer integer;
     rejected record;
 BEGIN
     SELECT id INTO STRICT john_id FROM public.member WHERE username = 'johnsmith';
@@ -22,7 +23,20 @@ BEGIN
     VALUES (jane_id, 1, 4, 'Separate review fixture')
     RETURNING id INTO other_review_id;
 
-    IF EXISTS (SELECT 1 FROM public.get_comments(review_id_to_test)) THEN
+    IF to_regprocedure('public.get_comments(integer)') IS NOT NULL THEN
+        RAISE EXCEPTION 'The old get_comments signature is still installed';
+    END IF;
+    FOREACH rejected_viewer IN ARRAY ARRAY[NULL::integer, -1] LOOP
+        BEGIN
+            PERFORM public.get_comments(rejected_viewer, review_id_to_test);
+            RAISE EXCEPTION 'Reading comments accepted a missing or unknown member';
+        EXCEPTION WHEN invalid_parameter_value THEN
+            NULL;
+        END;
+    END LOOP;
+    RAISE NOTICE 'Comment reads rejected a missing and an unknown member';
+
+    IF EXISTS (SELECT 1 FROM public.get_comments(mike_id, review_id_to_test)) THEN
         RAISE EXCEPTION 'A new review should return an empty thread';
     END IF;
 
@@ -37,16 +51,16 @@ BEGIN
 
     IF (
         SELECT array_agg(id ORDER BY ordinality)
-        FROM public.get_comments(review_id_to_test) WITH ORDINALITY
+        FROM public.get_comments(mike_id, review_id_to_test) WITH ORDINALITY
     ) IS DISTINCT FROM ARRAY[root_id, reply_id, nested_id, sibling_root_id] THEN
         RAISE EXCEPTION 'The thread is not returned in depth-first order';
     END IF;
     IF NOT EXISTS (
-        SELECT 1 FROM public.get_comments(review_id_to_test)
+        SELECT 1 FROM public.get_comments(mike_id, review_id_to_test)
         WHERE id = root_id AND depth = 0 AND member_username = 'janetaylor'
             AND comment_text = 'Root comment.' AND NOT is_deleted
     ) OR NOT EXISTS (
-        SELECT 1 FROM public.get_comments(review_id_to_test)
+        SELECT 1 FROM public.get_comments(mike_id, review_id_to_test)
         WHERE id = nested_id AND depth = 2 AND parent_comment_id = reply_id
     ) THEN
         RAISE EXCEPTION 'Thread depth, author or content did not match';
@@ -79,7 +93,7 @@ BEGIN
         RAISE NOTICE 'Non-owner deletion rejected';
     END;
     IF NOT EXISTS (
-        SELECT 1 FROM public.get_comments(review_id_to_test)
+        SELECT 1 FROM public.get_comments(mike_id, review_id_to_test)
         WHERE id = root_id AND NOT is_deleted AND comment_text = 'Root comment.'
     ) THEN
         RAISE EXCEPTION 'The rejected deletion changed the comment';
@@ -91,14 +105,14 @@ BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM public.comment WHERE id = root_id AND deleted_at IS NOT NULL AND comment_text IS NULL
     ) OR NOT EXISTS (
-        SELECT 1 FROM public.get_comments(review_id_to_test)
+        SELECT 1 FROM public.get_comments(mike_id, review_id_to_test)
         WHERE id = root_id AND is_deleted AND comment_text = 'Comment deleted'
             AND member_id IS NULL AND member_username IS NULL
     ) OR NOT EXISTS (
-        SELECT 1 FROM public.get_comments(review_id_to_test)
+        SELECT 1 FROM public.get_comments(mike_id, review_id_to_test)
         WHERE id = reply_id AND parent_comment_id = root_id AND comment_text = 'Author reply.'
     ) OR NOT EXISTS (
-        SELECT 1 FROM public.get_comments(review_id_to_test)
+        SELECT 1 FROM public.get_comments(mike_id, review_id_to_test)
         WHERE id = nested_id AND parent_comment_id = reply_id AND depth = 2
     ) THEN
         RAISE EXCEPTION 'Placeholder or surviving replies did not match';
@@ -117,17 +131,17 @@ BEGIN
         RAISE NOTICE 'Repeated deletion rejected';
     END;
     PERFORM public.delete_comment(mike_id, nested_id);
-    IF EXISTS (SELECT 1 FROM public.get_comments(review_id_to_test) WHERE id = nested_id) THEN
+    IF EXISTS (SELECT 1 FROM public.get_comments(mike_id, review_id_to_test) WHERE id = nested_id) THEN
         RAISE EXCEPTION 'A deleted reply without active descendants should be hidden';
     END IF;
 
     PERFORM public.delete_comment(john_id, reply_id);
-    IF (SELECT array_agg(id) FROM public.get_comments(review_id_to_test))
+    IF (SELECT array_agg(id) FROM public.get_comments(mike_id, review_id_to_test))
         IS DISTINCT FROM ARRAY[sibling_root_id] THEN
         RAISE EXCEPTION 'An entirely deleted thread should be hidden while other threads remain';
     END IF;
     PERFORM public.delete_comment(mike_id, sibling_root_id);
-    IF EXISTS (SELECT 1 FROM public.get_comments(review_id_to_test)) THEN
+    IF EXISTS (SELECT 1 FROM public.get_comments(mike_id, review_id_to_test)) THEN
         RAISE EXCEPTION 'A review with only deleted comments should have no visible thread';
     END IF;
     IF (SELECT count(*) FROM public.comment

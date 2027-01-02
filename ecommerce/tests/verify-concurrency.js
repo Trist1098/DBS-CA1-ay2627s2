@@ -65,7 +65,7 @@ async function verify() {
     await waitForBlock(observer, second, first);
     await first.query("COMMIT");
     await deletion;
-    const thread = await observer.query("SELECT * FROM public.get_comments($1)", [reviewId]);
+    const thread = await observer.query("SELECT * FROM public.get_comments($1, $2)", [jane, reviewId]);
     assert.equal(thread.rows[0].is_deleted, true);
     assert.equal(thread.rows[1].id, reply.rows[0].id);
     assert.equal(thread.rows[1].parent_comment_id, rootId);

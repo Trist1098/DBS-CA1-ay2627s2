@@ -55,7 +55,7 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.get_comments(p_review_id integer)
+CREATE OR REPLACE FUNCTION public.get_comments(p_member_id integer, p_review_id integer)
 RETURNS TABLE (
     id integer,
     parent_comment_id integer,
@@ -69,6 +69,10 @@ RETURNS TABLE (
 LANGUAGE plpgsql STABLE
 AS $$
 BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.member AS m WHERE m.id = p_member_id) THEN
+        RAISE EXCEPTION 'Member does not exist.' USING ERRCODE = '22023';
+    END IF;
+
     IF NOT EXISTS (SELECT 1 FROM public.review AS r WHERE r.id = p_review_id) THEN
         RAISE EXCEPTION 'Review does not exist.' USING ERRCODE = 'P0002';
     END IF;
@@ -106,6 +110,8 @@ BEGIN
     ORDER BY thread.path;
 END;
 $$;
+
+DROP FUNCTION IF EXISTS public.get_comments(integer);
 
 CREATE OR REPLACE FUNCTION public.delete_comment(p_member_id integer, p_comment_id integer)
 RETURNS integer

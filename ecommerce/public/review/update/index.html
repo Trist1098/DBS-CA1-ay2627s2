@@ -9,10 +9,17 @@
   <script defer src="/review/update/script.js"></script>
 </head>
 <body class="shop-page">
-  <nav class="shop-nav" aria-label="Shop navigation">
-    <a href="/product/retrieve/">Products</a>
-    <a href="/review/retrieve/all/">My reviews</a>
-    <a href="/review/create/">Write a review</a>
+  <nav class="navbar storefront-nav" aria-label="Shop navigation">
+    <a class="nav-brand" href="/product/retrieve/" aria-label="HydroMax Shop home">
+      <span class="nav-icon" aria-hidden="true">💧</span>
+      <span>HydroMax Shop</span>
+    </a>
+    <div class="nav-links">
+      <span class="nav-welcome">Welcome, <strong id="navUsername">User</strong></span>
+      <a href="/review/retrieve/all" class="nav-link">My Reviews</a>
+      <a href="/review/create" class="nav-link">Write a Review</a>
+      <button type="button" class="btn-logout">Logout</button>
+    </div>
   </nav>
   <main class="shop-main">
     <h1>Edit review</h1>

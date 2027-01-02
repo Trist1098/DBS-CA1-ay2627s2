@@ -13,11 +13,12 @@ const getAllProducts = async (req, res) => {
 
 const getProductById = databaseAction(async (req, res) => {
   const { id } = req.params;
-  const data = await productModel.getProductWithReviews(id);
+  const viewerId = req.user.id;
+  const data = await productModel.getProductWithReviews(id, viewerId);
   if (!data.product) {
     return res.status(404).json({ success: false, message: "Product not found." });
   }
-  res.json({ success: true, ...data, viewerId: req.user.id });
+  res.json({ success: true, ...data, viewerId });
 });
 
 module.exports = { getAllProducts, getProductById };

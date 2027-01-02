@@ -1,3 +1,12 @@
+const reviewNavigation = document.querySelector(".shop-page .storefront-nav");
+if (reviewNavigation) {
+  reviewNavigation.querySelector("#navUsername").textContent = localStorage.getItem("username") || "User";
+  reviewNavigation.querySelector(".btn-logout").addEventListener("click", () => {
+    localStorage.clear();
+    window.location.href = "/auth/login";
+  });
+}
+
 async function shopRequest(url, { method = "GET", body } = {}) {
   const token = localStorage.getItem("token");
   const headers = { Authorization: `Bearer ${token}` };

@@ -56,7 +56,7 @@ BEGIN
            ),
            array_agg(id ORDER BY ordinality) FILTER (WHERE ordinality <= 40)
     INTO returned_comments, max_depth, redacted_parents, actual_chain
-    FROM public.get_comments(test_review) WITH ORDINALITY;
+    FROM public.get_comments(mike, test_review) WITH ORDINALITY;
 
     IF returned_comments <> 1000 OR max_depth <> 39 OR redacted_parents <> 1
         OR actual_chain IS DISTINCT FROM expected_chain THEN
@@ -68,6 +68,7 @@ $test$;
 
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT * FROM public.get_comments(
+    (SELECT id FROM public.member WHERE username = 'mikewong'),
     (SELECT id FROM public.review WHERE review_text = 'Depth and width test')
 );
 

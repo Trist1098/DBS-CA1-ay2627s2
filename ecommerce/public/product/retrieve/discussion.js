@@ -77,15 +77,14 @@ function commentForm(reviewId, parentCommentId, refresh) {
   const title = parentCommentId === null ? "Add a comment" : "Reply";
   const disclosure = shopElement("details");
   const form = shopElement("form");
-  const label = shopElement("label", title);
   const text = shopElement("textarea");
+  text.setAttribute("aria-label", title);
   text.required = true;
   text.rows = 3;
   const submit = shopElement("button", "Post");
   const status = shopElement("p");
   status.setAttribute("role", "status");
-  label.append(text);
-  form.append(label, submit, status);
+  form.append(text, submit, status);
   disclosure.append(shopElement("summary", title), form);
   form.addEventListener("submit", async event => {
     event.preventDefault();
